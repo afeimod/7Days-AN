@@ -1,0 +1,65 @@
+{
+  "sisx": "C:\\Users\\Administrator\\Downloads\\七夜横屏.sisx",
+  "files": [
+    {
+      "target": "!:\\sys\\bin\\Symbian3rd.exe",
+      "mime": "",
+      "op": 1,
+      "op_flags": 0,
+      "length": 546608,
+      "uncompressed_length": 635862,
+      "data_index": 0,
+      "hash_hex": "329b45e753cf8337f626321afa79e96f0e097272",
+      "extracted_to": "H:\\7day\\Hebdomad-android\\build\\sisx-extracted\\sys\\bin\\Symbian3rd.exe",
+      "actual_size": 635862
+    },
+    {
+      "target": "!:\\resource\\apps\\Symbian3rd.rSC",
+      "mime": "",
+      "op": 1,
+      "op_flags": 0,
+      "length": 107,
+      "uncompressed_length": 153,
+      "data_index": 1,
+      "hash_hex": "17a377c41316fd290d909cb2e07f311ad21d7495",
+      "extracted_to": "H:\\7day\\Hebdomad-android\\build\\sisx-extracted\\resource\\apps\\Symbian3rd.rSC",
+      "actual_size": 153
+    },
+    {
+      "target": "!:\\resource\\apps\\7Days.mif",
+      "mime": "",
+      "op": 1,
+      "op_flags": 0,
+      "length": 11218,
+      "uncompressed_length": 14896,
+      "data_index": 2,
+      "hash_hex": "91c417e821e7233baea4a13461c013f73720f817",
+      "extracted_to": "H:\\7day\\Hebdomad-android\\build\\sisx-extracted\\resource\\apps\\7Days.mif",
+      "actual_size": 14896
+    },
+    {
+      "target": "!:\\private\\10003a3f\\import\\apps\\Symbian3rd_reg.rSC",
+      "mime": "",
+      "op": 1,
+      "op_flags": 0,
+      "length": 78,
+      "uncompressed_length": 99,
+      "data_index": 3,
+      "hash_hex": "ad4f0f8ef107099f12e47bb82decbea304a6dd38",
+      "extracted_to": "H:\\7day\\Hebdomad-android\\build\\sisx-extracted\\private\\10003a3f\\import\\apps\\Symbian3rd_reg.rSC",
+      "actual_size": 99
+    },
+    {
+      "target": "!:\\system\\apps\\SevenDays\\res.spk",
+      "mime": "",
+      "op": 1,
+      "op_flags": 0,
+      "length": 27217148,
+      "uncompressed_length": 51798123,
+      "data_index": 4,
+      "hash_hex": "0ea036f3cc98c09d6fca856d6c8d068173ef5844",
+      "extracted_to": "H:\\7day\\Hebdomad-android\\build\\sisx-extracted\\system\\apps\\SevenDays\\res.spk",
+      "actual_size": 51798123
+    }
+  ]
+}

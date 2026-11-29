@@ -54,7 +54,7 @@ def main():
     if not key.exists():
         run([JDK/'bin/keytool.exe','-genkeypair','-keystore',key,'-storepass','android','-keypass','android',
              '-alias','hebdomad-development','-dname','CN=Hebdomad experimental adapter','-keyalg','RSA','-keysize','2048','-validity','3650'])
-    apk=BUILD/'Hebdomad-experimental.apk'
+    apk=BUILD/'Hebdomad-1.0.apk'
     with tempfile.TemporaryDirectory(dir=BUILD) as staging:
         aligned=pathlib.Path(staging)/'aligned.apk'
         signed=pathlib.Path(staging)/apk.name

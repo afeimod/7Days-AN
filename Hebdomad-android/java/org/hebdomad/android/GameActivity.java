@@ -23,6 +23,14 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 import android.hardware.input.InputManager;
+import android.content.Intent;
+import android.net.Uri;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import org.json.JSONObject;
 
 public final class GameActivity extends SDLActivity {
     private TouchControls controls;
@@ -35,6 +43,8 @@ public final class GameActivity extends SDLActivity {
     private final Handler handler=new Handler();
     private final Set<Integer> padKeys=new HashSet<>(),padAxes=new HashSet<>();
     private boolean statePending;
+    private static final int REQ_EXPORT_SAVE=4101,REQ_IMPORT_SAVE=4102;
+    private int transferSlot=-1;
     private InputManager inputManager;
     private final InputManager.InputDeviceListener deviceListener=new InputManager.InputDeviceListener(){
         public void onInputDeviceAdded(int id){}
@@ -70,27 +80,62 @@ public final class GameActivity extends SDLActivity {
         setFilter(getPreferences(0).getInt("filter",0));
         setRenderScale(getPreferences(0).getInt("renderScale",1));
         setAspect(getPreferences(0).getInt("aspect",0));
-        setLighting(getPreferences(0).getInt("lighting",0));
+        setLighting(getPreferences(0).getInt("lighting",60));
         setBeginner(getPreferences(0).getBoolean("beginner",false));
         setCostume(getPreferences(0).getInt("costume",0));
         if(mLayout!=null){controls=new TouchControls(this);mLayout.addView(controls,new ViewGroup.LayoutParams(-1,-1));}
     }
     void showDisplaySettings(){
         if(controls!=null)controls.releaseAll();
-        final String[] options={"即时存档","即时读档",controls.buttonsVisible()?"隐藏虚拟按钮":"显示虚拟按钮","内部渲染分辨率","画面滤镜","画面比例","虚拟按键调节","柔光渲染强度","新手模式","武器选择（全部开放）","服装纹理选择","手柄操作说明"};
+        final String[] options={"即时存档","即时读档","导出存档","导入存档",controls.buttonsVisible()?"隐藏虚拟按钮":"显示虚拟按钮","内部渲染分辨率","画面滤镜","画面比例","虚拟按键调节","柔光渲染强度","新手模式","武器选择（全部开放）","服装纹理选择","手柄操作说明"};
         ListView list=new ListView(this);list.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,options));
         final AlertDialog settings=new AlertDialog.Builder(this).setTitle("游戏设置").setView(list).setNegativeButton("关闭",null).create();
         list.setOnItemClickListener(new android.widget.AdapterView.OnItemClickListener(){public void onItemClick(android.widget.AdapterView<?> parent,View view,int which,long id){settings.dismiss();
-            switch(which){case 0:runQuickState(false);break;case 1:runQuickState(true);break;case 2:controls.setButtonsVisible(!controls.buttonsVisible());break;case 3:showResolution();break;case 4:showFilters();break;case 5:showAspect();break;case 6:controls.setButtonsVisible(true);showTouchSettings();break;case 7:showLighting();break;case 8:showBeginner();break;case 9:showWeapons();break;case 10:showCostumes();break;default:new AlertDialog.Builder(GameActivity.this).setTitle("手柄操作").setMessage("方向键 / 左摇杆：移动、选择\nA：确认 / 交互\nB：物品 / 返回\nY：地图\nStart：设置（可恢复虚拟按钮）\nL1：即时存档 · R1：即时读档\n键盘 F5 存档，F9 读档，F10 显隐按钮").setPositiveButton("关闭",null).show();}
+            switch(which){case 0:runQuickState(false);break;case 1:runQuickState(true);break;case 2:chooseTransferSlot(true);break;case 3:chooseTransferSlot(false);break;case 4:controls.setButtonsVisible(!controls.buttonsVisible());break;case 5:showResolution();break;case 6:showFilters();break;case 7:showAspect();break;case 8:controls.setButtonsVisible(true);showTouchSettings();break;case 9:showLighting();break;case 10:showBeginner();break;case 11:showWeapons();break;case 12:showCostumes();break;default:new AlertDialog.Builder(GameActivity.this).setTitle("手柄操作").setMessage("方向键 / 左摇杆：移动、选择\nA：确认 / 交互\nB：物品 / 返回\nY：地图\nStart：设置（可恢复虚拟按钮）\nL1：即时存档 · R1：即时读档\n键盘 F5 存档，F9 读档，F10 显隐按钮").setPositiveButton("关闭",null).show();}
         }});
         settings.show();
+    }
+    private void chooseTransferSlot(final boolean export){
+        SaveSlots.show(this,!export,new SaveSlots.Selection(){public void select(int slot){
+            transferSlot=slot;
+            if(export){
+                File source=SaveSlots.save(GameActivity.this,slot);
+                if(!source.isFile()){Toast.makeText(GameActivity.this,"该槽位尚无存档",Toast.LENGTH_SHORT).show();return;}
+                Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/json");i.putExtra(Intent.EXTRA_TITLE,"7day-slot"+(slot+1)+".json");startActivityForResult(i,REQ_EXPORT_SAVE);
+            }else{
+                Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("application/json");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,REQ_IMPORT_SAVE);
+            }
+        }});
+    }
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(resultCode!=RESULT_OK||data==null||data.getData()==null||transferSlot<0)return;
+        Uri uri=data.getData();File target=SaveSlots.save(this,transferSlot);
+        try{
+            if(requestCode==REQ_EXPORT_SAVE){
+                try(InputStream in=new FileInputStream(target);OutputStream out=getContentResolver().openOutputStream(uri)){
+                    if(out==null)throw new IOException("无法写入目标文件");byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);out.flush();
+                }
+                Toast.makeText(this,"存档已导出",Toast.LENGTH_SHORT).show();
+            }else if(requestCode==REQ_IMPORT_SAVE){
+                File temp=new File(getFilesDir(),"slot"+(99+transferSlot)+".json.import");
+                try(InputStream in=getContentResolver().openInputStream(uri);FileOutputStream out=new FileOutputStream(temp)){
+                    if(in==null)throw new IOException("无法读取文件");byte[] b=new byte[8192];int n,total=0;while((n=in.read(b))!=-1){total+=n;if(total>8*1024*1024)throw new IOException("文件过大");out.write(b,0,n);}out.flush();out.getFD().sync();
+                }
+                byte[] bytes=java.nio.file.Files.readAllBytes(temp.toPath());JSONObject state=new JSONObject(new String(bytes,"UTF-8"));
+                if(!state.has("day")&&!state.has("map"))throw new IOException("不是有效的游戏存档");
+                if(!temp.renameTo(target))throw new IOException("无法替换存档");File snap=SaveSlots.snapshot(this,transferSlot);if(snap.exists())snap.delete();
+                Toast.makeText(this,"存档已导入到槽位 "+(transferSlot+1),Toast.LENGTH_SHORT).show();
+            }
+        }catch(Exception e){Toast.makeText(this,"存档传输失败："+e.getMessage(),Toast.LENGTH_LONG).show();}
+        finally{transferSlot=-1;}
     }
     private void showLighting(){
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
         int pad=(int)(24*getResources().getDisplayMetrics().density);box.setPadding(pad,pad,pad,0);
         final TextView label=new TextView(this);box.addView(label);
         SeekBar strength=new SeekBar(this);strength.setMax(100);
-        int value=getPreferences(0).getInt("lighting",0);strength.setProgress(value);
+        int value=getPreferences(0).getInt("lighting",60);strength.setProgress(value);
         label.setText("柔光与光晕："+value+"%（0% 关闭特效）");box.addView(strength);
         strength.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onProgressChanged(SeekBar bar,int v,boolean user){if(user){setLighting(v);getPreferences(0).edit().putInt("lighting",v).apply();label.setText("柔光与光晕："+v+"%（0% 关闭特效）");}}
@@ -119,10 +164,22 @@ public final class GameActivity extends SDLActivity {
         final TextView alphaText=new TextView(this);alphaText.setText("不透明度："+(int)(controls.controlOpacity()*100)+"%");box.addView(alphaText);
         SeekBar alpha=new SeekBar(this);alpha.setMax(90);alpha.setProgress((int)(controls.controlOpacity()*100)-10);box.addView(alpha);
         alpha.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int v,boolean user){if(user){controls.setControlOpacity((v+10)/100f);alphaText.setText("不透明度："+(v+10)+"%");}}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
-        final TextView sizeText=new TextView(this);sizeText.setText("大小："+(int)(controls.controlSize()*100)+"%");box.addView(sizeText);
-        SeekBar size=new SeekBar(this);size.setMax(110);size.setProgress((int)(controls.controlSize()*100)-50);box.addView(size);
-        size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int v,boolean user){if(user){controls.setControlSize((v+50)/100f);sizeText.setText("大小："+(v+50)+"%");}}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
-        new AlertDialog.Builder(this).setTitle("虚拟按键调节").setView(box).setPositiveButton("拖动位置",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){controls.editPositions();}}).setNeutralButton("恢复默认",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){controls.resetLayout();}}).setNegativeButton("完成",null).show();
+        final TextView overallText=new TextView(this);overallText.setText("整体大小："+(int)(controls.controlSize()*100)+"%");box.addView(overallText);
+        SeekBar overall=new SeekBar(this);overall.setMax(110);overall.setProgress((int)(controls.controlSize()*100)-50);box.addView(overall);
+        overall.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int v,boolean user){if(user){int percent=v+50;controls.setControlSize(percent/100f);overallText.setText("整体大小："+percent+"%");}}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
+        new AlertDialog.Builder(this).setTitle("虚拟按键调节").setView(box).setPositiveButton("拖动位置",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){controls.editPositions();}}).setNeutralButton("分别调节大小",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){showElementSizePicker();}}).setNegativeButton("完成",null).show();
+    }
+    private void showElementSizePicker(){
+        final int[] elements={-1,13,14,16,41};
+        final String[] names={"摇杆","A 键","B 键","地图键","菜单键"};
+        new AlertDialog.Builder(this).setTitle("选择要调整的控件").setItems(names,new DialogInterface.OnClickListener(){public void onClick(DialogInterface dialog,int which){showElementSize(elements[which],names[which]);}}).setNegativeButton("返回",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){showTouchSettings();}}).show();
+    }
+    private void showElementSize(final int element,String name){
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);int pad=(int)(24*getResources().getDisplayMetrics().density);box.setPadding(pad,pad,pad,0);
+        final TextView label=new TextView(this);box.addView(label);SeekBar size=new SeekBar(this);size.setMax(110);size.setProgress((int)(controls.elementSize(element)*100)-50);box.addView(size);
+        label.setText(name+"大小："+(int)(controls.elementSize(element)*100)+"%");
+        size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int v,boolean user){if(user){int percent=v+50;controls.setElementSize(element,percent/100f);label.setText(name+"大小："+percent+"%");}}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
+        new AlertDialog.Builder(this).setTitle("控件大小").setView(box).setPositiveButton("完成",null).setNeutralButton("其他控件",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){showElementSizePicker();}}).show();
     }
     private void showResolution(){
         new AlertDialog.Builder(this).setTitle("内部渲染："+renderInfo()).setSingleChoiceItems(new String[]{"1× 屏幕原生分辨率","2× 超采样（立即生效）"},getPreferences(0).getInt("renderScale",1)-1,new DialogInterface.OnClickListener(){

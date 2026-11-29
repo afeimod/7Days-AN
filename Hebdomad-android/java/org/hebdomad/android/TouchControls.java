@@ -9,6 +9,7 @@ final class TouchControls extends View {
     private static final float STICK_DEAD_ZONE=12f;
     private static final class Button {
         float x,y;
+        float size=1;
         final float r;
         final int scan;
         Button(float x,float y,float r,int scan){this.x=x;this.y=y;this.r=r;this.scan=scan;}
@@ -30,7 +31,7 @@ final class TouchControls extends View {
     private long stickDownTime;
     private boolean stickDragged;
     private int joystick=-1;
-    private float controlSize=1,opacity=.8f;
+    private float controlSize=1,stickSize=1,opacity=.8f;
     private boolean editing,dragJoystick;
     private boolean buttonsVisible=true;
     private Button settingsButton;
@@ -68,16 +69,20 @@ final class TouchControls extends View {
     float controlSize(){return controlSize;}
     float controlOpacity(){return opacity;}
     void setControlSize(float value){releaseAll();controlSize=Math.max(.5f,Math.min(1.6f,value));clampPositions();prefs.edit().putFloat("size",controlSize).apply();savePositions();invalidate();}
+    float elementSize(int element){if(element<0)return stickSize;for(Button b:buttons)if(b.scan==element)return b.size;return 1;}
+    void setElementSize(int element,float value){releaseAll();float size=Math.max(.5f,Math.min(1.6f,value));if(element<0)stickSize=size;else for(Button b:buttons)if(b.scan==element){b.size=size;break;}prefs.edit().putFloat(element<0?"stickSize":"size"+element,size).apply();clampPositions();savePositions();invalidate();}
     void setControlOpacity(float value){opacity=Math.max(.1f,Math.min(1,value));prefs.edit().putFloat("opacity",opacity).apply();invalidate();}
     void editPositions(){releaseAll();editing=true;invalidate();}
     boolean finishEditing(){if(!editing)return false;editing=false;dragPointer=-1;dragButton=null;dragJoystick=false;savePositions();invalidate();return true;}
     void resetLayout(){finishEditing();prefs.edit().clear().apply();controlSize=1;opacity=.8f;onSizeChanged(getWidth(),getHeight(),0,0);invalidate();}
     private float inside(float value,float radius,float edge){return Math.max(radius,Math.min(edge-radius,value));}
-    private void clampPositions(){jx=inside(jx,STICK_RADIUS*controlSize,width);jy=inside(jy,STICK_RADIUS*controlSize,height);for(Button b:buttons){float r=(b.r+8)*controlSize;b.x=inside(b.x,r,width);b.y=inside(b.y,r,height);}}
+    private float buttonScale(Button b){return controlSize*b.size;}
+    private float stickScale(){return controlSize*stickSize;}
+    private void clampPositions(){jx=inside(jx,STICK_RADIUS*stickScale(),width);jy=inside(jy,STICK_RADIUS*stickScale(),height);for(Button b:buttons){float r=(b.r+8)*buttonScale(b);b.x=inside(b.x,r,width);b.y=inside(b.y,r,height);}}
     private void savePositions(){android.content.SharedPreferences.Editor e=prefs.edit().putFloat("jx",jx/width).putFloat("jy",jy/height);for(Button b:buttons){if(b.scan==0&&!buttonsVisible)continue;e.putFloat("x"+b.scan,b.x/width).putFloat("y"+b.scan,b.y/height);}e.apply();}
-    private boolean hits(Button b,float x,float y){return Math.hypot(x-b.x,y-b.y)<(b.r+8)*controlSize;}
+    private boolean hits(Button b,float x,float y){return Math.hypot(x-b.x,y-b.y)<(b.r+8)*buttonScale(b);}
     private boolean inStickArea(float x,float y){
-        return Math.hypot(x-jx,y-jy)<=STICK_RADIUS*controlSize;
+        return Math.hypot(x-jx,y-jy)<=STICK_RADIUS*stickScale();
     }
     private void forwardGameTouch(MotionEvent e,int index,int action,GameTouch touch){
         // Map the displayed viewport back to normalized SDL coordinates.
@@ -101,8 +106,8 @@ final class TouchControls extends View {
             for(Button b:buttons)if(hits(b,x,y)){dragButton=b;offsetX=x-b.x;offsetY=y-b.y;break;}
             if(dragButton==null&&inStickArea(x,y)){dragJoystick=true;offsetX=x-jx;offsetY=y-jy;}
         }else if(a==MotionEvent.ACTION_MOVE){
-            if(dragButton!=null){float r=(dragButton.r+8)*controlSize;dragButton.x=inside(x-offsetX,r,width);dragButton.y=inside(y-offsetY,r,height);}
-            else if(dragJoystick){float r=STICK_RADIUS*controlSize;jx=inside(x-offsetX,r,width);jy=inside(y-offsetY,r,height);}
+            if(dragButton!=null){float r=(dragButton.r+8)*dragButton.size;dragButton.x=inside(x-offsetX,r,width);dragButton.y=inside(y-offsetY,r,height);}
+            else if(dragJoystick){float r=STICK_RADIUS*stickScale();jx=inside(x-offsetX,r,width);jy=inside(y-offsetY,r,height);}
         }else if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL||(a==MotionEvent.ACTION_POINTER_UP&&e.getPointerId(e.getActionIndex())==dragPointer)){dragPointer=-1;dragButton=null;dragJoystick=false;savePositions();}
         invalidate();return true;
     }
@@ -124,6 +129,7 @@ final class TouchControls extends View {
         settingsButton=new Button(width-154,54,26,0);
         buttons.add(settingsButton);
         for(Button b:buttons){
+            b.size=Math.max(.5f,Math.min(1.6f,prefs.getFloat("size"+b.scan,1)));
             b.x=prefs.getFloat("x"+b.scan,b.x/width)*width;
             b.y=prefs.getFloat("y"+b.scan,b.y/height)*height;
         }
@@ -137,7 +143,7 @@ final class TouchControls extends View {
         float r=b.r;
         c.save();
         c.translate(b.x,b.y);
-        c.scale(controlSize,controlSize);
+        float size=buttonScale(b);c.scale(size,size);
         paint.setColor(0x66000000);
         c.drawCircle(0,3,r+2,paint);
         if(pressed){c.translate(0,2);c.scale(.94f,.94f);}
@@ -220,7 +226,7 @@ final class TouchControls extends View {
     private void drawStick(Canvas c){
         c.save();
         c.translate(jx,jy);
-        c.scale(controlSize,controlSize);
+        float size=stickScale();c.scale(size,size);
         paint.setColor(0xb5192024);
         c.drawCircle(0,0,STICK_RADIUS,paint);
         paint.setStyle(Paint.Style.STROKE);
@@ -271,15 +277,15 @@ final class TouchControls extends View {
     private void moveStick(float x,float y,Set<Integer> next){
         float vx=x-jx,vy=y-jy;
         float length=(float)Math.hypot(vx,vy);
-        float travel=STICK_TRAVEL*controlSize;
+        float size=stickScale();float travel=STICK_TRAVEL*size;
         if(length>travel){
             vx*=travel/length;
             vy*=travel/length;
             length=travel;
         }
-        dx=vx/controlSize;
-        dy=vy/controlSize;
-        if(length>STICK_DEAD_ZONE*controlSize){
+        dx=vx/size;
+        dy=vy/size;
+        if(length>STICK_DEAD_ZONE*size){
             if(Math.abs(vx)>length*.38f)next.add(vx<0?4:7);
             if(Math.abs(vy)>length*.38f)next.add(vy<0?26:22);
         }

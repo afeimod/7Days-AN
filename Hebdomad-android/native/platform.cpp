@@ -28,16 +28,6 @@ static GLuint pending_glow_target;
 static void finish_direct_scene(){
     if(!scene_pending_glow)return;
     scene_pending_glow=false;
-    GLint target;glGetIntegerv(GL_FRAMEBUFFER_BINDING,&target);
-    if(static_cast<GLuint>(target)!=pending_glow_target)return;
-    int w=0,h=0;if(SDL_GetWindowSizeInPixels(port_window,&w,&h)){
-        if(target){
-            GLint texture=0;glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME,&texture);
-            // Read the attachment's dimensions below, at the actual scene viewport.
-            GLint viewport[4];glGetIntegerv(GL_VIEWPORT,viewport);w=viewport[2];h=viewport[3];
-        }
-        extern void soft_glow_scene(GLuint,int,int);soft_glow_scene(target,w,h);
-    }
 }
 static std::atomic<int> actual_width{0},actual_height{0};
 extern "C" JNIEXPORT jstring JNICALL Java_org_hebdomad_android_GameActivity_renderInfo(JNIEnv *env,jclass){
@@ -462,8 +452,10 @@ static void swap(){
     if(presenting){SDL_GL_SwapWindow(port_window);return;}
     presenting=true;
     struct Finish{bool &flag;~Finish(){flag=false;}}finish{presenting};
+    extern void soft_glow_begin_frame();soft_glow_begin_frame();
     finish_direct_scene();extern void filters_present();filters_present();
     extern void quick_state_frame();quick_state_frame();
+    int glow_w=0,glow_h=0;if(SDL_GetWindowSizeInPixels(port_window,&glow_w,&glow_h)){extern void soft_glow_present_if_needed(int,int);soft_glow_present_if_needed(glow_w,glow_h);}
     SDL_GL_SwapWindow(port_window);extern void touch_frame_finished();touch_frame_finished();
     extern void gameplay_frame();gameplay_frame();
     maintain_scene_target();
@@ -484,6 +476,9 @@ static const char *api_names[]={
 };
 static void unsupported_sdl(){port_log("Unavailable SDL API invoked from %p",__builtin_return_address(0));abort();}
 bool install_platform_hooks() {
+    extern void install_map_navigation();install_map_navigation();
+    extern void install_cover_damage();install_cover_damage();
+    extern void install_resource_requests();install_resource_requests();
     extern void install_bitmap_font();install_bitmap_font();
     static_assert(sizeof(api_names)/sizeof(*api_names)==1270,"SDL dispatch layout changed");
     auto **table=reinterpret_cast<void**>(0x3d6b50);
